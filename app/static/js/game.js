@@ -11,6 +11,27 @@ const socket = io("/game", { transports: ["websocket", "polling"] });
 const CELL_SIZE = 40;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+// Pseudo-3D projection: camera is nearly overhead with a slight forward tilt
+// so anything with world-height shifts UP on screen by z * TILT screen-px.
+// Cells stay axis-aligned rectangles so the existing click-a-cell UX is
+// unchanged; only walls, pawns, and feature podiums use z > 0.
+const TILT = 0.5;
+const WALL_HEIGHT = 24;        // world units (px) — tall enough to read as a wall
+const WALL_DY = WALL_HEIGHT * TILT;   // screen px — vertical shift for wall top
+const WALL_T = 5;              // wall thickness (world px)
+
+// Pawn — drawn as a Magic-Maze-style silhouette: wide base ellipse, narrow
+// stem, bulbous head with the letter. All dimensions in screen px.
+const PAWN_HEAD_R = 11;
+const PAWN_LIFT = 24;          // head center this many screen px above the floor
+const PAWN_STEM_W = 7;
+const PAWN_BASE_RX = 15;
+const PAWN_BASE_RY = 4;
+
+function project(x, y, zWorld = 0) {
+    return [x, y - zWorld * TILT];
+}
+
 // ---------------- State ----------------
 let state = null;
 let selectedPawnColor = null;
@@ -94,10 +115,13 @@ function viewBoxToFit() {
         if (c > maxC) maxC = c;
     }
     const pad = CELL_SIZE * 0.8;
+    // Add extra headroom at the top to accommodate projected wall/pawn tops
+    // that shift upward by PAWN_LIFT or WALL_DY pixels.
+    const padTop = pad + PAWN_LIFT + WALL_DY;
     const x = minC * CELL_SIZE - pad;
-    const y = minR * CELL_SIZE - pad;
+    const y = minR * CELL_SIZE - padTop;
     const w = (maxC - minC + 1) * CELL_SIZE + pad * 2;
-    const h = (maxR - minR + 1) * CELL_SIZE + pad * 2;
+    const h = (maxR - minR + 1) * CELL_SIZE + padTop + pad;
     svg.setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
 }
 
@@ -113,16 +137,17 @@ function renderBoard() {
     }
     const usedTimers = new Set((state.used_sand_timers || []).map(p => `${p[0]},${p[1]}`));
     const usedBalls = new Set((state.used_crystal_balls || []).map(p => `${p[0]},${p[1]}`));
+
+    const DIR_NAME_BY_NUM = ["N", "E", "S", "W"];
+    const DIR_NUM_BY_NAME = { N: 0, E: 1, S: 2, W: 3 };
+
+    // Pass 1: floor cells (all at z=0, no painter sort needed).
     for (const placed of state.board.tiles) {
         const tileDef = state.board.tile_defs[placed.tile_id];
         if (!tileDef) continue;
-        // No tile-border rect — the per-cell wall lines form the visible
-        // perimeter and leave a genuine gap at door cells.
-        const DIR_NAME_BY_NUM = ["N", "E", "S", "W"];
-        const DIR_NUM_BY_NAME = { N: 0, E: 1, S: 2, W: 3 };
         for (let lr = 0; lr < 4; lr++) {
             for (let lc = 0; lc < 4; lc++) {
-                const { globalR, globalC, def, walls } = resolveCell(placed, tileDef, lr, lc);
+                const { globalR, globalC, def } = resolveCell(placed, tileDef, lr, lc);
                 const x = globalC * CELL_SIZE;
                 const y = globalR * CELL_SIZE;
                 const isStart = (def.features || []).includes("start");
@@ -130,17 +155,6 @@ function renderBoard() {
                     x, y, width: CELL_SIZE, height: CELL_SIZE,
                     class: "cell-bg" + (isStart ? " cell-start" : ""),
                 }));
-                for (const d of walls) {
-                    const [x1, y1, x2, y2] = wallLine(x, y, d);
-                    tileLayer.appendChild(el("line", { x1, y1, x2, y2, class: "cell-wall" }));
-                }
-                // Compute the global direction this explore door faces (for door orientation).
-                let exploreEdgeGlobal = null;
-                if (def.explore_edge != null) {
-                    const localNum = DIR_NUM_BY_NAME[def.explore_edge];
-                    exploreEdgeGlobal = DIR_NAME_BY_NUM[(localNum + placed.rotation) % 4];
-                }
-                renderFeatures(x, y, def, exploredAnchors.has(`${globalR},${globalC}`), exploreEdgeGlobal);
                 const cellKey = `${globalR},${globalC}`;
                 if (usedTimers.has(cellKey) || usedBalls.has(cellKey)) {
                     tileLayer.appendChild(el("rect", {
@@ -152,6 +166,36 @@ function renderBoard() {
             }
         }
     }
+
+    // Pass 2: walls and features — sort by their southern extent (painter's)
+    // so things further south draw on top of things to their north.
+    const items = [];
+    for (const placed of state.board.tiles) {
+        const tileDef = state.board.tile_defs[placed.tile_id];
+        if (!tileDef) continue;
+        for (let lr = 0; lr < 4; lr++) {
+            for (let lc = 0; lc < 4; lc++) {
+                const { globalR, globalC, def, walls } = resolveCell(placed, tileDef, lr, lc);
+                const x = globalC * CELL_SIZE;
+                const y = globalR * CELL_SIZE;
+                for (const d of walls) {
+                    items.push({ z: wallSouthExtent(x, y, d), frag: wallGroup(x, y, d) });
+                }
+                let exploreEdgeGlobal = null;
+                if (def.explore_edge != null) {
+                    const localNum = DIR_NUM_BY_NAME[def.explore_edge];
+                    exploreEdgeGlobal = DIR_NAME_BY_NUM[(localNum + placed.rotation) % 4];
+                }
+                const featEls = renderFeatures(x, y, def, exploredAnchors.has(`${globalR},${globalC}`), exploreEdgeGlobal);
+                for (const f of featEls) {
+                    items.push({ z: y + CELL_SIZE / 2, frag: f });
+                }
+            }
+        }
+    }
+    items.sort((a, b) => a.z - b.z);
+    for (const it of items) tileLayer.appendChild(it.frag);
+
     renderEscalators();
     if (state.pending_exploration) {
         const [r, c] = state.pending_exploration.anchor_pos;
@@ -164,17 +208,51 @@ function renderBoard() {
     viewBoxToFit();
 }
 
-function wallLine(x, y, d) {
-    const s = CELL_SIZE;
-    if (d === 0) return [x, y, x + s, y];
-    if (d === 1) return [x + s, y, x + s, y + s];
-    if (d === 2) return [x, y + s, x + s, y + s];
-    return [x, y, x, y + s];
+// Wall as a 3D ridge: a thin top face (lit by overhead light) and a south-
+// facing side face (in shadow). Top and side rectangles are extended by t/2
+// at each end so adjacent walls overlap at corners and there are no gaps
+// where two perpendicular walls meet.
+function wallGroup(cx, cy, dir) {
+    const t = WALL_T, dy = WALL_DY, s = CELL_SIZE, ext = t / 2;
+    let topX, topY, topW, topH, sideX, sideY, sideW, sideH;
+    if (dir === 0) {            // North wall, runs E-W at y = cy
+        topX = cx - ext;        topY = cy - dy - t/2;          topW = s + t;  topH = t;
+        sideX = cx - ext;       sideY = cy - dy + t/2;         sideW = s + t; sideH = dy;
+    } else if (dir === 2) {     // South wall, runs E-W at y = cy + s
+        topX = cx - ext;        topY = cy + s - dy - t/2;      topW = s + t;  topH = t;
+        sideX = cx - ext;       sideY = cy + s - dy + t/2;     sideW = s + t; sideH = dy;
+    } else if (dir === 1) {     // East wall, runs N-S at x = cx + s
+        topX = cx + s - t/2;    topY = cy - dy - ext;          topW = t;  topH = s + t;
+        sideX = cx + s - t/2;   sideY = cy + s - dy + t/2;     sideW = t; sideH = dy;
+    } else {                    // West wall, runs N-S at x = cx
+        topX = cx - t/2;        topY = cy - dy - ext;          topW = t;  topH = s + t;
+        sideX = cx - t/2;       sideY = cy + s - dy + t/2;     sideW = t; sideH = dy;
+    }
+    const g = el("g", { class: "wall" });
+    g.appendChild(el("rect", {
+        x: sideX, y: sideY, width: sideW, height: sideH,
+        fill: "url(#gradient-wall-side)", class: "wall-side",
+    }));
+    g.appendChild(el("rect", {
+        x: topX, y: topY, width: topW, height: topH,
+        fill: "url(#gradient-wall-top)", class: "wall-top",
+    }));
+    return g;
+}
+
+function wallSouthExtent(cx, cy, dir) {
+    if (dir === 0) return cy + WALL_T / 2;
+    if (dir === 2) return cy + CELL_SIZE + WALL_T / 2;
+    return cy + CELL_SIZE;  // E and W walls reach the cell's south edge
 }
 
 function renderFeatures(x, y, def, isExplored, exploreEdgeGlobal) {
+    // Returns an array of <g> elements (one per feature on this cell).
+    // Caller is responsible for inserting them into the tile layer in the
+    // correct depth order. Non-door features get a small podium shadow.
     const cx = x + CELL_SIZE / 2;
     const cy = y + CELL_SIZE / 2;
+    const out = [];
     for (const feat of def.features || []) {
         if (feat === "start") continue;
         // If this is an explore door cell and it's already been used, omit it entirely.
@@ -187,8 +265,9 @@ function renderFeatures(x, y, def, isExplored, exploreEdgeGlobal) {
             suffix = "exit";
         }
         const klass = "feature-" + suffix;
+        const isDoor = feat.startsWith("explore_");
         let transform;
-        if (feat.startsWith("explore_") && exploreEdgeGlobal) {
+        if (isDoor && exploreEdgeGlobal) {
             // Door sits on the wall midpoint of the cell's outer edge, with the
             // arrow pointing outward. Canonical glyph faces N (+Y outward), so
             // we rotate to match the cell's outer direction.
@@ -204,11 +283,19 @@ function renderFeatures(x, y, def, isExplored, exploreEdgeGlobal) {
             transform = `translate(${cx},${cy})`;
         }
         const g = el("g", { transform, class: klass });
+        if (!isDoor) {
+            // Subtle podium shadow under non-door features.
+            g.appendChild(el("ellipse", {
+                cx: 1, cy: 9, rx: 10, ry: 2.5,
+                class: "feature-shadow",
+            }));
+        }
         g.appendChild(el("use", { href: glyph }));
-        tileLayer.appendChild(g);
+        out.push(g);
     }
     // Escalators are drawn as a single diagonal connector between the two
     // endpoints — see renderEscalators(). Skip per-cell rendering here.
+    return out;
 }
 
 function renderEscalators() {
@@ -287,23 +374,62 @@ function featureClassSuffix(feat) {
 function renderPawns() {
     if (!state) return;
     clear(pawnLayer);
-    for (const [color, p] of Object.entries(state.pawns)) {
-        if (p.exited) continue;
+    // Sort by row so a pawn further south draws on top of one further north,
+    // matching painter's algorithm for the near-top-down camera.
+    const pawns = Object.entries(state.pawns)
+        .filter(([_, p]) => !p.exited)
+        .sort((a, b) => a[1].pos[0] - b[1].pos[0]);
+    for (const [color, p] of pawns) {
         const [r, c] = p.pos;
         const cx = c * CELL_SIZE + CELL_SIZE / 2;
         const cy = r * CELL_SIZE + CELL_SIZE / 2;
+
         const g = el("g", {
             class: `pawn pawn-${color}${p.has_item ? " has-item" : ""}${selectedPawnColor === color ? " selected" : ""}`,
-            transform: `translate(${cx},${cy})`,
             "data-color": color,
         });
-        g.appendChild(el("circle", { r: CELL_SIZE * 0.32 }));
+
+        // Cast shadow on the floor (offset south-east — light from NW).
+        g.appendChild(el("ellipse", {
+            cx: cx + 2, cy: cy + 5,
+            rx: PAWN_BASE_RX, ry: PAWN_BASE_RY,
+            class: "pawn-shadow",
+        }));
+
+        // Pawn silhouette = base ellipse + stem + head. Each part uses the
+        // gradient-pawn-side (currentColor → dark) so the hero color tints
+        // them while the lower parts are slightly darker — sells the form.
+        // Base ellipse — the flared foot resting on the floor.
+        g.appendChild(el("ellipse", {
+            cx: cx, cy: cy,
+            rx: PAWN_BASE_RX, ry: PAWN_BASE_RY,
+            class: "pawn-base",
+            fill: "url(#gradient-pawn-side)",
+        }));
+        // Stem — vertical connector from base into the head. Slight overlap
+        // at both ends so the silhouette reads as one continuous shape.
+        const stemTopY = cy - PAWN_LIFT + PAWN_HEAD_R - 2;
+        const stemBotY = cy + 1;
+        g.appendChild(el("rect", {
+            x: cx - PAWN_STEM_W / 2, y: stemTopY,
+            width: PAWN_STEM_W, height: stemBotY - stemTopY,
+            class: "pawn-stem",
+            fill: "url(#gradient-pawn-side)",
+        }));
+        // Head — circle with the hero letter. Doubles as the click target.
+        const topG = el("g", {
+            class: "pawn-top",
+            transform: `translate(${cx},${cy - PAWN_LIFT})`,
+        });
+        topG.appendChild(el("circle", { r: PAWN_HEAD_R }));
         const label = el("text", {
             x: 0, y: 5, "text-anchor": "middle", "font-size": 14,
             fill: "#0a1422", "font-weight": 700,
         });
         label.textContent = color;
-        g.appendChild(label);
+        topG.appendChild(label);
+        g.appendChild(topG);
+
         g.addEventListener("click", (e) => {
             e.stopPropagation();
             selectPawn(color);

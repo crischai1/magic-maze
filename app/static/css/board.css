@@ -37,8 +37,18 @@
 /* Tiles and cells */
 .cell-bg { fill: #1b2230; }
 .cell-start { fill: #25304a; }
-.cell-wall { stroke: #d6dee8; stroke-width: 3; stroke-linecap: square; }
 .tile-border { fill: none; stroke: #3a4252; stroke-width: 1; }
+
+/* Walls — 3D ridges. Top + side are <rect>s with gradient fills (see base.html).
+   The side is in shadow; the top catches the overhead light. */
+.wall-top  { stroke: #0a1422; stroke-width: 0.5; }
+.wall-side { stroke: #0a1422; stroke-width: 0.4; opacity: 0.95; }
+.wall      { pointer-events: none; }
+.feature-shadow {
+    fill: rgba(0, 0, 0, 0.4);
+    filter: blur(1.5px);
+    pointer-events: none;
+}
 
 /* Hero / feature colors */
 .feature-item-Y, .feature-exit-Y, .feature-vortex-Y, .feature-explore-Y { color: var(--hero-yellow); }
@@ -69,18 +79,42 @@
 .feature-explore-spent { color: #4a5260 !important; opacity: 0.5; }
 .feature-start { display: none; }
 
-/* Pawns */
+/* Pawns — rendered as raised disc + cylinder side + floor shadow.
+   `color` drives both the disc fill (via currentColor) and the cylinder side
+   gradient (which interpolates currentColor → #0a1422 in the SVG <defs>). */
 .pawn {
     cursor: pointer;
     transition: transform 0.18s ease;
 }
-.pawn-Y circle { fill: var(--hero-yellow); stroke: #fff; stroke-width: 2; }
-.pawn-P circle { fill: var(--hero-purple); stroke: #fff; stroke-width: 2; }
-.pawn-G circle { fill: var(--hero-green); stroke: #fff; stroke-width: 2; }
-.pawn-O circle { fill: var(--hero-orange); stroke: #fff; stroke-width: 2; }
-.pawn.has-item circle { stroke: #fff; stroke-width: 3; filter: drop-shadow(0 0 6px gold); }
+.pawn-Y { color: var(--hero-yellow); }
+.pawn-P { color: var(--hero-purple); }
+.pawn-G { color: var(--hero-green); }
+.pawn-O { color: var(--hero-orange); }
+.pawn-top circle {
+    fill: currentColor;
+    stroke: #fff;
+    stroke-width: 2;
+}
+.pawn-base, .pawn-stem {
+    pointer-events: none;
+    stroke: #0a1422;
+    stroke-width: 0.6;
+}
+.pawn-shadow {
+    fill: rgba(0, 0, 0, 0.55);
+    filter: blur(2px);
+    pointer-events: none;
+}
+.pawn.has-item .pawn-top circle {
+    stroke-width: 3;
+    filter: drop-shadow(0 0 6px gold);
+}
+.pawn.selected .pawn-top circle {
+    stroke-width: 4;
+    stroke: var(--accent);
+    filter: drop-shadow(0 0 8px var(--accent));
+}
 .pawn.exited { opacity: 0.3; }
-.pawn.selected circle { stroke-width: 4; stroke: var(--accent); filter: drop-shadow(0 0 8px var(--accent)); }
 
 /* Movement highlights */
 .move-hint {

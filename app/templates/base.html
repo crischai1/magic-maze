@@ -16,6 +16,37 @@
     <svg aria-hidden="true" focusable="false"
          style="position:absolute;width:0;height:0;overflow:hidden">
         <defs>
+            <!-- 3D effect helpers: gradients for lit/shadowed wall faces,
+                 a radial gradient for pawn cylinders (uses currentColor so it
+                 tints per hero), and a soft drop shadow filter. -->
+            <linearGradient id="gradient-wall-top" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#e6edf3"/>
+                <stop offset="100%" stop-color="#b8c4d9"/>
+            </linearGradient>
+            <linearGradient id="gradient-wall-side" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#6a7282"/>
+                <stop offset="100%" stop-color="#3a4252"/>
+            </linearGradient>
+            <linearGradient id="gradient-wall-side-lit" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#a8b2c2"/>
+                <stop offset="100%" stop-color="#6a7282"/>
+            </linearGradient>
+            <linearGradient id="gradient-pawn-side" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="currentColor" stop-opacity="0.95"/>
+                <stop offset="100%" stop-color="#0a1422" stop-opacity="0.55"/>
+            </linearGradient>
+            <filter id="filter-drop-shadow" x="-50%" y="-50%" width="200%" height="200%">
+                <feGaussianBlur in="SourceAlpha" stdDeviation="1.5"/>
+                <feOffset dx="0" dy="2" result="offsetblur"/>
+                <feComponentTransfer><feFuncA type="linear" slope="0.55"/></feComponentTransfer>
+                <feMerge>
+                    <feMergeNode/>
+                    <feMergeNode in="SourceGraphic"/>
+                </feMerge>
+            </filter>
+            <filter id="filter-soft-shadow" x="-50%" y="-50%" width="200%" height="200%">
+                <feGaussianBlur in="SourceGraphic" stdDeviation="2.5"/>
+            </filter>
             <!-- Original board glyphs (no copyrighted art). -->
             <g id="glyph-item">
                 <!-- Treasure chest: lid + body -->
