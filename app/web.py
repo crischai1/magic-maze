@@ -43,4 +43,5 @@ def room_info(code: str):
 
 @bp.get("/healthz")
 def healthz():
-    return "ok"
+    # The deploy script waits for rooms == 0 before restarting, since rooms live in memory.
+    return jsonify(ok=True, rooms=rooms.active_count())

@@ -241,6 +241,13 @@ class RoomManager:
     def get(self, code: str | None) -> Room | None:
         return self.rooms.get((code or "").strip().upper())
 
+    def active_count(self) -> int:
+        """Rooms with at least one connected player: what a restart would break."""
+        return sum(
+            1 for room in self.rooms.values()
+            if any(p.online for p in [*room.players.values(), *room.spectators.values()])
+        )
+
     def sweep(self) -> None:
         for code, room in list(self.rooms.items()):
             if room.empty_for() > ROOM_TTL_S:

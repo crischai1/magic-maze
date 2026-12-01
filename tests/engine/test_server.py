@@ -24,7 +24,7 @@ def test_pages_and_api(app):
     assert http.get(f"/r/{code}").status_code == 200
     assert http.get(f"/r/{code.lower()}").status_code == 302
     assert http.get("/r/ZZZZ").status_code == 404
-    assert http.get("/healthz").data == b"ok"
+    assert http.get("/healthz").get_json() == {"ok": True, "rooms": 0}  # nobody connected yet
 
 
 def test_full_flow_over_sockets(app):
@@ -67,3 +67,18 @@ def test_join_unknown_room(app):
     c = socketio.test_client(flask_app)
     ack = c.emit("join", {"code": "NOPE", "pid": "abcdefgh", "name": "x"}, callback=True)
     assert not ack["ok"]
+
+
+def test_healthz_counts_only_rooms_with_someone_connected(app):
+    flask_app, socketio = app
+    http = flask_app.test_client()
+    live = rooms.create()
+    gone = rooms.create()
+    rooms.create()  # nobody ever joined
+    c = socketio.test_client(flask_app)
+    assert c.emit("join", {"code": live.code, "pid": "player-live", "name": "A"}, callback=True)["ok"]
+    gone.join("player-gone", "B", "sid-x")
+    gone.disconnect("player-gone", "sid-x")
+    assert http.get("/healthz").get_json() == {"ok": True, "rooms": 1}
+    c.disconnect()
+    assert http.get("/healthz").get_json() == {"ok": True, "rooms": 0}
