@@ -20,7 +20,7 @@ jobs:
     needs: test
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    concurrency: deploy-magic-maze
+    concurrency: deploy-hush-protocol
     steps:
       - name: Deploy over ssh
         env:
@@ -35,4 +35,4 @@ jobs:
           ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
           # The key is pinned to labs-deploy on the server; the command is just the app name.
           # Deploy logic lives in crischai.com/infra/labs-deploy.
-          ssh labs@"$SSH_HOST" magic-maze
+          ssh labs@"$SSH_HOST" hush-protocol

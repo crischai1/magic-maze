@@ -1,5 +1,5 @@
 [project]
-name = "magic-maze"
+name = "hush-protocol"
 version = "0.1.0"
 description = "Hush Protocol: a silent, real-time co-op salvage game for the browser"
 requires-python = ">=3.10"
