@@ -1,72 +1,62 @@
-# Co-Op Maze Heist
+# Hush Protocol
 
-A real-time cooperative tile-exploration game inspired by **Magic Maze** (Sit Down! Games, designer Kasper Lapp). Up to 8 players control 4 heroes through a maze of tiles, each player limited to a subset of actions, racing against a sand timer — and forbidden to talk except when the maze grants them a brief reprieve.
+A silent, real-time co-op salvage game for 1–8 players in the browser.
 
-This implementation is original code with original SVG artwork. It is fan-made, not affiliated with or endorsed by the publisher.
+Four drones are adrift on a derelict station. Everyone steers every drone, but the
+seven controls (North, East, South, West, Scan, Conduit, Warp) are split across
+the crew. Scan new modules from open hatches, get each drone to the data core of its
+own colour, then evacuate everyone to the shuttle before the power runs out. In most
+missions comms are jammed: chat only opens for a few seconds when a drone taps a
+power pylon. Pings (right-click / long-press) and nudges always work.
 
-## Status
-
-Playable MVP — Scenarios 1–4 (basic heist, crystal balls, do-anything chat windows, speed run). Tile exploration, vortexes, escalators, win/loss, and chat-lock all work.
-
-Future work: scenarios 5–17, ghost-tile rotation UI for exploration, reconnect handling, mobile polish.
-
-## How to run
+## Run it
 
 ```bash
-# 1. Create a virtual environment and install dependencies
 python3 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
-
-# 2. Run the dev server
-.venv/bin/python run.py
-
-# 3. Open the app in two or more tabs
-open http://localhost:5000
+.venv/bin/python run.py          # http://localhost:5001  (PORT env var to change)
+.venv/bin/python -m pytest       # tests
 ```
 
-Use distinct browser profiles or private windows for each "player" so the session cookies differ.
+Each browser **tab** is its own player (identity lives in `sessionStorage`), so you can
+test multiplayer with a few tabs. Refreshing a tab keeps your seat.
 
-### Playing
+Production runs the same `run:app` under gunicorn with the eventlet worker
+(`gunicorn --worker-class eventlet -w 1 run:app`). Keep it to one worker: game state
+lives in memory.
 
-1. Pick a name and create a lobby. Share the 4-character code.
-2. Other players go to `/`, enter the code, and join.
-3. The host picks a scenario and clicks **Start**.
-4. **Click a pawn**, then click a highlighted adjacent square *or* press one of the action keys:
-   - `W`/`A`/`S`/`D` — move N/W/S/E (if your action card permits)
-   - `E` — escalator
-   - `V` — vortex (color-matched, locked once any item is stolen)
-   - `X` — explore (place the next tile when standing on a matching anchor)
-   - `1`/`2`/`3`/`4` — quick-select Red/Blue/Green/Yellow pawn
-5. Phase 1: walk each hero to their matching-color shop. Phase 2: walk all four to the matching exits.
-6. **No talking.** The chat box is locked unless a hero steps on a "Do anything" square. Talking aloud or via outside chat works on the honor system.
+## Missions
 
-## Running tests
+| Mission | Twist |
+| --- | --- |
+| Shakedown | Tutorial. Open comms, small station, lots of power. |
+| Hush Protocol | The standard game. Comms only open at pylons. |
+| Shift Change | Controls pass to the next crew member at every pylon (2+ players). |
+| Blackout | Fog of war: you only see modules next to a drone. |
+| Meltdown | Bigger station, less power, shorter comms windows. |
 
-```bash
-.venv/bin/pytest
+Missions are data in `app/engine/missions.py`. Add one by appending a `Mission(...)`.
+
+## Layout
+
+```
+run.py                  eventlet monkey-patch + app entry point (run:app)
+app/
+  __init__.py           create_app()
+  web.py                HTTP: /, /r/<code>, /api/rooms, /healthz
+  realtime.py           Socket.IO events (join, start, act, chat, ping, nudge, ...)
+  engine/               pure Python, no Flask, fully unit tested
+    station.py          procedural 4x4 modules, door slots, conduits
+    game.py             rules: actions, scanning, cores, alarm, power, win/loss
+    roles.py            dealing the 7 controls among 1-8 players
+    missions.py         mission catalogue
+    rooms.py            rooms, host hand-off, reconnects, chat, spectators
+  templates/            layout, landing page, room page (lobby + game)
+  static/js/            board.js (canvas renderer), room.js (client), home.js
+  static/css/app.css
+tests/engine/           unit tests, socket tests, and a bot that wins 200 generated games
 ```
 
-## Architecture
-
-- **Backend**: Flask + Flask-SocketIO (eventlet async).
-- **State**: In-process Python dicts keyed by lobby code. Lost on restart.
-- **Frontend**: Vanilla ES modules + Jinja2 templates. No build step.
-- **Board**: Inline SVG, layered groups for tiles / pawns / overlays.
-- **Game logic**: `app/game/` is pure Python with no Flask imports — fully unit-testable.
-
-Key files:
-
-- `app/game/game.py` — central `Game` class.
-- `app/game/move_validator.py` — single source of truth for legal moves.
-- `app/game/board.py` — global grid + tile rotation math.
-- `app/sockets.py` — every client interaction.
-- `app/data/tiles.json` — 11 authored tiles (start + 10 deck tiles).
-- `app/data/scenarios.json` — 4 scenarios.
-- `app/static/js/game.js` — SVG renderer + input + network.
-
-## Known limitations
-
-- "No talking" can't be enforced beyond locking the in-game chat. Outside channels (Discord, voice) are on the honor system.
-- Tile exploration auto-rotates to the only legal orientation; no manual rotation UI yet.
-- Server restart drops all games (no persistence). `Game.snapshot()` makes a future Redis swap easy.
-- Only 11 tiles authored; full Magic Maze has 24+. The data format is set up to accept more.
+The server is authoritative: clients send intents (`act {action, drone}`) and get the
+full room state back after every change. The power clock counts down locally between
+updates, and a 4 Hz server loop ends the game when power runs out.

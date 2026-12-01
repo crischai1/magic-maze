@@ -1,6 +1,7 @@
 from flask_socketio import SocketIO
 
-from app.game.lobby import LobbyManager
+from app.engine.rooms import RoomManager
 
-socketio = SocketIO(async_mode="eventlet", cors_allowed_origins="*")
-lobby_manager = LobbyManager()
+# async_mode is auto-detected: eventlet in production (see run.py), threading in tests.
+socketio = SocketIO(cors_allowed_origins="*")
+rooms = RoomManager()

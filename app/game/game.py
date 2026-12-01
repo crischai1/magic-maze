@@ -232,13 +232,33 @@ class Game:
             return Reject("this anchor was already explored")
         if not self.deck:
             return Reject("no tiles remaining in the deck")
+        # Pre-check: would ANY tile from the deck fit at this anchor? If not,
+        # refuse exploration up-front instead of letting commit_exploration
+        # silently seal the door (which looks to the player like the tile
+        # "didn't spawn"). The player keeps the door and can try a different
+        # direction.
+        anchor_pos = tuple(pawn.pos)
+        anchor_edge = self._find_anchor_edge(anchor_pos)
+        dr, dc = DIR_VECTOR[anchor_edge]
+        adj = (anchor_pos[0] + dr, anchor_pos[1] + dc)
+        if not self.board.has_cell(adj):
+            entrance_dir = anchor_edge.opposite()
+            any_fits = any(
+                self._compute_placement(
+                    self.tile_registry[tid], adj, entrance_dir, anchor_pos, anchor_edge
+                )
+                is not None
+                for tid in self.deck
+            )
+            if not any_fits:
+                return Reject("no tile in the deck fits in this direction — try another door")
         # Crystal Ball: if the Mage previously activated one, the NEXT
         # exploration (this one) places 2 tiles instead of 1. The activation
         # happens when the Mage steps onto a Crystal Ball cell — see
         # validate_move + _apply_op(UseCrystalBallOp).
         extra = 2 if self.pending_crystal_ball else 1
         op = RequireExplorationOp(
-            player_id=player.player_id, anchor_pos=tuple(pawn.pos), extra_tiles=extra
+            player_id=player.player_id, anchor_pos=anchor_pos, extra_tiles=extra
         )
         self._apply_op(op)
         self.version += 1

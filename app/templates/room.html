@@ -1,0 +1,158 @@
+{% extends "layout.html" %}
+{% block title %}Room {{ code }} · Hush Protocol{% endblock %}
+{% block body_class %}room{% endblock %}
+{% block body %}
+<div class="backdrop"></div>
+
+<!-- ============ LOBBY ============ -->
+<div id="lobby-view" hidden>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="logo"><i></i><i></i><i></i><i></i></span><span class="brand-name">Hush Protocol</span></a>
+    <button class="btn btn-ghost btn-sm" data-open-help type="button"><span data-ui="help"></span>How to play</button>
+  </header>
+  <main class="lobby">
+    <section class="lobby-hero">
+      <span class="label">Room code</span>
+      <div class="room-code">{{ code }}</div>
+      <button class="btn btn-sm" id="copy-link" type="button"><span data-ui="copy"></span><span>Copy invite link</span></button>
+    </section>
+
+    <div class="lobby-grid">
+      <div class="lobby-main">
+        <section class="card lobby-block">
+          <div class="block-head"><h2>Crew</h2><span class="muted" id="crew-count"></span></div>
+          <ul class="crew-chips" id="crew-list"></ul>
+        </section>
+
+        <section class="card lobby-block">
+          <div class="block-head"><h2>Mission</h2><span class="muted" id="mission-hint"></span></div>
+          <div class="mission-list" id="missions"></div>
+          <button class="btn btn-primary btn-lg btn-block" id="start" type="button">Launch mission</button>
+          <p class="start-hint muted" id="start-hint"></p>
+        </section>
+      </div>
+
+      <section class="card lobby-chat" id="lobby-chat-slot">
+        <div class="block-head"><h2><span data-ui="radio"></span>Chat</h2></div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<!-- ============ GAME ============ -->
+<div id="game-view" class="game" hidden>
+  <canvas id="board" aria-label="Station map"></canvas>
+
+  <div class="hud-top" id="hud-top">
+    <div class="hud-left">
+      <a class="card hud-pill" href="/" title="Leave to home">
+        <span class="logo"><i></i><i></i><i></i><i></i></span>
+        <div><div class="title" id="hud-mission"></div><div class="sub">Room <span class="mono">{{ code }}</span> · <span id="hud-deck"></span></div></div>
+      </a>
+    </div>
+    <div class="card power" id="power">
+      <div class="power-row"><span data-ui="bolt"></span><span class="power-time" id="power-time">0:00</span></div>
+      <div class="power-bar"><i id="power-bar"></i></div>
+      <div class="comms" id="comms"></div>
+    </div>
+    <div class="hud-right">
+      <div class="card objective">
+        <div class="label" id="obj-label"></div>
+        <div class="obj-icons" id="obj-icons"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="dock" id="dock">
+    <div class="card controls" id="controls"></div>
+    <div class="card drone-picker" id="drone-picker"></div>
+  </div>
+
+  <aside class="card side" id="side">
+    <div class="side-section">
+      <div class="panel-head"><h2><span data-ui="users"></span>Crew</h2><span class="muted" style="font-size:12px">Bell = nudge</span></div>
+      <ul class="crew" id="game-crew"></ul>
+    </div>
+    <div class="side-section">
+      <div class="panel-head"><h2>Station log</h2></div>
+      <ul class="events" id="events"></ul>
+    </div>
+    <div class="chat" id="game-chat-slot">
+      <div class="panel-head" style="padding-bottom:0"><h2><span data-ui="radio"></span>Comms</h2></div>
+    </div>
+  </aside>
+
+  <div class="float-btns">
+    <button class="btn btn-icon" id="recenter" type="button" title="Recenter map (C)"><span data-ui="target"></span></button>
+    <button class="btn btn-icon" id="toggle-side" type="button" title="Toggle panel"><span data-ui="panel"></span></button>
+    <button class="btn btn-icon" data-open-help type="button" title="Help (H)"><span data-ui="help"></span></button>
+  </div>
+</div>
+
+<!-- chat lives in one place and moves between lobby and game -->
+<div class="chat" id="chat">
+  <div class="chat-open-banner" id="chat-banner" hidden></div>
+  <div class="chat-log" id="chat-log" aria-live="polite"></div>
+  <div class="chat-lock" id="chat-lock" hidden><span data-ui="lock"></span><span>Comms jammed. Tap a <b>pylon</b> to open them for a moment. Pings and nudges still work.</span></div>
+  <form class="chat-form" id="chat-form" autocomplete="off">
+    <input class="input" id="chat-input" maxlength="240" placeholder="Say something… (Enter)" />
+    <button class="btn btn-primary" type="submit" aria-label="Send"><span data-ui="send"></span></button>
+  </form>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<!-- ============ OVERLAYS ============ -->
+<div class="overlay" id="name-overlay" hidden>
+  <form class="card modal" id="name-form">
+    <h2>Joining room <span class="mono">{{ code }}</span></h2>
+    <p class="muted" style="margin:0">What should the crew call you?</p>
+    <input class="input" id="name-input" maxlength="20" placeholder="Your callsign" required autofocus />
+    <div class="modal-actions"><button class="btn btn-primary" type="submit">Join crew</button></div>
+  </form>
+</div>
+
+<div class="overlay" id="end-overlay" hidden>
+  <div class="card modal">
+    <p class="end-title" id="end-title"></p>
+    <p class="muted" id="end-sub" style="margin:0"></p>
+    <div class="stats" id="end-stats"></div>
+    <div class="modal-actions">
+      <button class="btn" id="end-view" type="button">View map</button>
+      <button class="btn btn-primary" id="end-lobby" type="button">Back to lobby</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="help-overlay" hidden>
+  <div class="card modal wide">
+    <div style="display:flex;justify-content:space-between;align-items:center"><h2>Field manual</h2><button class="btn btn-ghost btn-icon" data-close-help type="button" aria-label="Close"><span data-ui="close"></span></button></div>
+    <p class="muted" style="margin:0">Recover all four <b>data cores</b> (each drone takes its own colour). When the alarm sounds, get every drone to the <b>shuttle airlock</b>. Don't run out of power. You only control the actions shown in your dock, but you can use them on <b>any</b> drone.</p>
+    <div class="help-grid" id="help-grid"></div>
+    <div class="help-grid">
+      <div><span class="kbd">W</span><span class="kbd">A</span><span class="kbd">S</span><span class="kbd">D</span> Move selected drone</div>
+      <div><span class="kbd">E</span> Scan · <span class="kbd">Q</span> Conduit · <span class="kbd">R</span> Warp</div>
+      <div><span class="kbd">1</span>–<span class="kbd">4</span> / <span class="kbd">Tab</span> Select drone</div>
+      <div><span class="kbd">Right-click</span> / long-press: ping a spot</div>
+      <div><span class="kbd">Space</span> Ping selected drone</div>
+      <div><span class="kbd">C</span> Recenter · <span class="kbd">Enter</span> Chat</div>
+    </div>
+    <div class="modal-actions"><button class="btn btn-primary" data-close-help type="button">Got it</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="fatal-overlay" hidden>
+  <div class="card modal">
+    <h2>Can't join this room</h2>
+    <p class="muted" id="fatal-msg" style="margin:0"></p>
+    <div class="modal-actions"><a class="btn btn-primary" href="/">Back home</a></div>
+  </div>
+</div>
+
+<div class="connection" id="connection" hidden><span class="spinner"></span>Reconnecting…</div>
+{% endblock %}
+{% block scripts %}
+<script>window.ROOM_CODE = {{ code|tojson }};</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js" crossorigin="anonymous"></script>
+<script type="module" src="{{ url_for('static', filename='js/room.js') }}"></script>
+{% endblock %}
