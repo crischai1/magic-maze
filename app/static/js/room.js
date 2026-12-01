@@ -536,7 +536,7 @@ function openHelp() {
   const items = [
     ["drone", "cyan", "Drone: select it, then use your controls"],
     ["core", "magenta", "Data core: matching drone picks it up"],
-    ["hatch", null, "Open hatch: Scan here to explore"],
+    ["hatch", "amber", "Hatch: only the drone of its colour can Scan it"],
     ["pylon", null, "Pylon: +power, opens comms briefly"],
     ["gate", "lime", "Warp gate: Warp brings its drone here"],
     ["conduit", null, "Conduit: hop across a split module"],

@@ -29,7 +29,7 @@ export const ACTION_HELP = {
   E: "Move a drone one square east.",
   S: "Move a drone one square south.",
   W: "Move a drone one square west.",
-  scan: "From an open hatch, reveal the next module of the station.",
+  scan: "From a hatch of the drone's own colour, reveal the next module.",
   conduit: "Ride a conduit to its twin across a sealed wall.",
   warp: "Jump a drone to the warp gate of its own colour (until the alarm).",
 };

@@ -21,6 +21,7 @@ from typing import Callable
 from app.engine.missions import Mission
 from app.engine.roles import ACTIONS, MOVES, deal_roles, rotate_roles
 from app.engine.station import (
+    COLORS,
     DIRS,
     DOOR_SLOTS,
     OPP,
@@ -31,7 +32,6 @@ from app.engine.station import (
     generate_start_module,
 )
 
-COLORS = ["cyan", "magenta", "lime", "amber"]
 DRONE_NAMES = {"cyan": "Vega", "magenta": "Rho", "lime": "Kite", "amber": "Ember"}
 
 
@@ -265,6 +265,9 @@ class Game:
         if not self.deck:
             raise ActionError("Nothing left to find out there.")
         module, _ = self.cell_at(drone.x, drone.y)
+        key_color = module.door_colors[side]
+        if key_color != drone.color:
+            raise ActionError(f"This hatch is keyed to {DRONE_NAMES[key_color]}. Only that drone can scan it.")
         dx, dy = DIRS[side]
         self._place(module.mx + dx, module.my + dy, OPP[side])
         self.stats["scans"] += 1
@@ -292,7 +295,7 @@ class Game:
         if self.deck and not self.hatches():
             candidates = [s for s in open_sides]
             if candidates:
-                module.add_door(self.rng.choice(candidates))
+                module.add_door(self.rng.choice(candidates), self.rng.choice(COLORS))
             else:
                 self._force_hatch()
         found = [f for f, _ in entry_data.payload if f in ("core", "exit")]
@@ -311,7 +314,7 @@ class Game:
                 if side not in module.doors and (module.mx + dx, module.my + dy) not in self.modules:
                     options.append((module, side))
         module, side = self.rng.choice(options)
-        module.add_door(side)
+        module.add_door(side, self.rng.choice(COLORS))
         self.log("scan", "A sealed hatch hissed open somewhere on the station.")
 
     def _arrive(self, drone: Drone, now: float) -> None:

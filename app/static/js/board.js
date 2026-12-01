@@ -275,7 +275,7 @@ export function paintLegend(canvas, kind, color) {
     ctx.fillStyle = C.floorAlt;
     ctx.fillRect(0, 0, 1, 1);
     if (kind === "drone") drawDrone(ctx, color, 0.5, 0.52, t, { glow: 8 * dpr, core: true });
-    else if (kind === "hatch") drawHatchGlyph(ctx, 0.5, 0.5, t, 1);
+    else if (kind === "hatch") drawHatchGlyph(ctx, 0.5, 0.5, t, 1, color ? DRONES[color].hex : undefined);
     else drawFeature(ctx, { f: kind, c: color }, 0, 0, t, { glow: 8 * dpr, escape: kind === "exit" });
   };
   const loop = (ms) => {
@@ -285,9 +285,9 @@ export function paintLegend(canvas, kind, color) {
   requestAnimationFrame(loop);
 }
 
-function drawHatchGlyph(ctx, cx, cy, t, s) {
+function drawHatchGlyph(ctx, cx, cy, t, s, hex = "#8fb0ff") {
   ctx.save();
-  ctx.strokeStyle = "#8fb0ff";
+  ctx.strokeStyle = hex;
   ctx.lineWidth = 0.06 * s;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
@@ -397,6 +397,12 @@ export class Board {
     return !!b && b.o.includes(OPP[side]);
   }
 
+  hatchColor(x, y) {
+    const side = this.hatchSide(x, y);
+    const m = this.modules?.get(key(Math.floor(x / SIZE), Math.floor(y / SIZE)));
+    return side && m ? m.dc?.[side] : null;
+  }
+
   hatchSide(x, y) {
     const m = this.modules?.get(key(Math.floor(x / SIZE), Math.floor(y / SIZE)));
     if (!m) return null;
@@ -417,7 +423,7 @@ export class Board {
         const [dx, dy] = DIRS[side];
         if (!this.modules.has(key(m.mx + dx, m.my + dy))) {
           const [c, r] = DOOR_SLOTS[side];
-          out.push({ x: m.mx * SIZE + c, y: m.my * SIZE + r, side, slot: [m.mx + dx, m.my + dy] });
+          out.push({ x: m.mx * SIZE + c, y: m.my * SIZE + r, side, color: m.dc?.[side], slot: [m.mx + dx, m.my + dy] });
         }
       }
     }
@@ -447,6 +453,7 @@ export class Board {
   _computeTargets() {
     this.targets = new Map();
     this.scanSlot = null;
+    this.lockedSlot = null;
     const g = this.game;
     if (!g || g.status !== "running" || !this.selected) return;
     const d = g.drones.find((x) => x.color === this.selected);
@@ -469,9 +476,14 @@ export class Board {
         this.targets.set(key(...gate), "warp");
       }
     }
+    this.lockedSlot = null;
     if (this.allowed.has("scan") && g.deck_left > 0) {
       const side = this.hatchSide(d.x, d.y);
-      if (side) {
+      const keyed = this.hatchColor(d.x, d.y);
+      if (side && keyed !== d.color) {
+        const [dx, dy] = DIRS[side];
+        this.lockedSlot = { slot: [Math.floor(d.x / SIZE) + dx, Math.floor(d.y / SIZE) + dy], color: keyed };
+      } else if (side) {
         const [dx, dy] = DIRS[side];
         this.scanSlot = [Math.floor(d.x / SIZE) + dx, Math.floor(d.y / SIZE) + dy];
       }
@@ -675,6 +687,7 @@ export class Board {
         glow, core: d.core, selected: d.color === this.selected && !d.boarded, alpha: r.a,
       });
     }
+    this._drawHatchLabel(ctx);
     this._drawFx(ctx, now);
   }
 
@@ -713,12 +726,6 @@ export class Board {
       if (active) {
         ctx.fillStyle = `rgba(125,155,255,${0.08 + 0.05 * Math.sin(t * 4)})`;
         ctx.fill();
-        ctx.setLineDash([]);
-        ctx.fillStyle = "#c9d6ff";
-        ctx.font = "600 0.42px 'Space Grotesk', sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText("Click to scan", mx * SIZE + SIZE / 2, my * SIZE + SIZE / 2);
       }
       ctx.restore();
     }
@@ -835,12 +842,48 @@ export class Board {
         ctx.lineTo(0.4, 0);
         ctx.stroke();
       } else {
-        ctx.fillStyle = "rgba(125,155,255,0.22)";
-        ctx.fillRect(-0.42, -0.06, 0.84, 0.12);
-        drawHatchGlyph(ctx, 0, -0.45, t, 0.9);
+        const hex = hch.color ? DRONES[hch.color].hex : "#8fb0ff";
+        ctx.fillStyle = hex;
+        ctx.globalAlpha = 0.85;
+        ctx.shadowColor = hex;
+        ctx.shadowBlur = 0.25 * this.cam.s * (window.devicePixelRatio || 1);
+        ctx.fillRect(-0.42, -0.07, 0.84, 0.14);
+        ctx.shadowBlur = 0;
+        ctx.globalAlpha = 1;
+        drawHatchGlyph(ctx, 0, -0.45, t, 0.9, hex);
       }
       ctx.restore();
     }
+  }
+
+  _drawHatchLabel(ctx) {
+    const d = this.game?.drones.find((x) => x.color === this.selected);
+    if (!d || d.boarded || (!this.scanSlot && !this.lockedSlot)) return;
+    const side = this.hatchSide(d.x, d.y);
+    if (!side) return;
+    const [dx, dy] = DIRS[side];
+    const text = this.scanSlot ? "Click to scan" : `Only ${DRONES[this.lockedSlot.color].name} can scan`;
+    const hex = this.scanSlot ? "#dfe6ff" : DRONES[this.lockedSlot.color].hex;
+    // place it just outside the hatch, then draw in screen pixels so text measures correctly
+    const wx = d.x + 0.5 + dx * 1.6, wy = d.y + 0.5 + dy * 1.6 - (dy === 0 ? 0.6 : 0);
+    const dpr = window.devicePixelRatio || 1;
+    const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight;
+    const sx = (wx - this.cam.x) * this.cam.s + cw / 2, sy = (wy - this.cam.y) * this.cam.s + ch / 2;
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.font = "600 12px 'Space Grotesk', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const w = ctx.measureText(text).width + 20;
+    ctx.fillStyle = "rgba(8,12,26,0.9)";
+    roundRect(ctx, sx - w / 2, sy - 13, w, 26, 8);
+    ctx.fill();
+    ctx.strokeStyle = hex;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = hex;
+    ctx.fillText(text, sx, sy + 1);
+    ctx.restore();
   }
 
   _drawConduitLinks(ctx, t, vis) {

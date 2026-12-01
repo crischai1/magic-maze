@@ -4,7 +4,8 @@ A silent, real-time co-op salvage game for 1–8 players in the browser.
 
 Four drones are adrift on a derelict station. Everyone steers every drone, but the
 seven controls (North, East, South, West, Scan, Conduit, Warp) are split across
-the crew. Scan new modules from open hatches, get each drone to the data core of its
+the crew. Each hatch is keyed to one drone colour, and only that drone can Scan
+through it to reveal the next module. Get each drone to the data core of its
 own colour, then evacuate everyone to the shuttle before the power runs out. In most
 missions comms are jammed: chat only opens for a few seconds when a drone taps a
 power pylon. Pings (right-click / long-press) and nudges always work.

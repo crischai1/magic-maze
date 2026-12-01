@@ -69,11 +69,17 @@ def test_scan_requires_a_hatch_and_places_module():
     game, _ = make()
     with pytest.raises(ActionError, match="hatch"):
         game.act("p1", "scan", "cyan")
-    # teleport a drone onto the north hatch of the start module
+    # teleport the matching drone onto the north hatch of the start module
     x, y, side = next(h for h in game.hatches() if h[2] == "N")
-    game.drones["cyan"].x, game.drones["cyan"].y = x, y
+    key = game.modules[(0, 0)].door_colors["N"]
+    wrong = next(c for c in COLORS if c != key)
+    game.drones[wrong].x, game.drones[wrong].y = x, y
+    with pytest.raises(ActionError, match="keyed to"):
+        game.act("p1", "scan", wrong)
+    game.drones[wrong].x, game.drones[wrong].y = -50, -50
+    game.drones[key].x, game.drones[key].y = x, y
     before = len(game.deck)
-    game.act("p1", "scan", "cyan")
+    game.act("p1", "scan", key)
     assert (0, -1) in game.modules
     assert len(game.deck) == before - 1
     assert game.can_step(x, y, "N")
@@ -117,6 +123,15 @@ def test_warp_goes_offline_after_alarm():
     game.phase = "escape"
     with pytest.raises(ActionError, match="offline"):
         game.act("p1", "warp", "cyan")
+
+
+def test_every_door_has_a_colour():
+    game, _ = make()
+    play(game, "p1")
+    for module in game.modules.values():
+        assert set(module.door_colors) == module.doors
+        assert set(module.door_colors.values()) <= set(COLORS)
+    assert sorted(game.modules[(0, 0)].door_colors.values()) == sorted(COLORS)
 
 
 def test_state_serialises():

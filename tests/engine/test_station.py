@@ -57,6 +57,8 @@ def test_modules_are_fully_connected_and_symmetric(seed, split):
     for side in module.doors:
         c, r = DOOR_SLOTS[side]
         assert module.cell(c, r).feature in (None, "conduit")
+    assert set(module.door_colors) == module.doors
+    assert len(set(module.door_colors.values())) == len(module.doors)
     conduits = [cell for row in module.cells for cell in row if cell.feature == "conduit"]
     assert len(conduits) == (2 if split else 0)
 

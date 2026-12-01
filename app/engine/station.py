@@ -18,6 +18,7 @@ OPP = {"N": "S", "S": "N", "E": "W", "W": "E"}
 # side -> (col, row) of the door cell inside a module
 DOOR_SLOTS: dict[str, tuple[int, int]] = {"N": (1, 0), "S": (1, 3), "E": (3, 2), "W": (0, 2)}
 START_CELLS = [(1, 1), (2, 1), (1, 2), (2, 2)]
+COLORS = ["cyan", "magenta", "lime", "amber"]
 
 
 @dataclass
@@ -49,12 +50,15 @@ class Module:
     doors: set[str]
     cells: list[list[Cell]]  # [row][col]
     kind: str = "room"  # start | room | bay
+    # each door is keyed to one drone colour: only that drone can scan through it
+    door_colors: dict[str, str] = field(default_factory=dict)
 
     def cell(self, c: int, r: int) -> Cell:
         return self.cells[r][c]
 
-    def add_door(self, side: str) -> None:
+    def add_door(self, side: str, color: str) -> None:
         self.doors.add(side)
+        self.door_colors[side] = color
         c, r = DOOR_SLOTS[side]
         self.cells[r][c].open.add(side)
 
@@ -65,6 +69,7 @@ class Module:
             "i": self.index,
             "kind": self.kind,
             "doors": "".join(s for s in "NESW" if s in self.doors),
+            "dc": dict(self.door_colors),
             "cells": [[cell.to_dict() for cell in row] for row in self.cells],
         }
 
@@ -166,8 +171,9 @@ def generate_module(
     region = _split_regions(rng) if split else {(c, r): 0 for r in range(SIZE) for c in range(SIZE)}
     cells = _carve(rng, region, openness)
     module = Module(mx, my, index, set(), cells, kind="bay" if any(f == "exit" for f, _ in payload) else "room")
-    for side in doors:
-        module.add_door(side)
+    # distinct colours per module so one drone can't hog every exit
+    for side, color in zip(sorted(doors), rng.sample(COLORS, len(doors))):
+        module.add_door(side, color)
 
     reserved = set(DOOR_SLOTS.values())
     if split:
@@ -207,8 +213,8 @@ def generate_start_module(rng: random.Random, colors: list[str]) -> Module:
     _open_between(cells, 1, 1, "S")
     _open_between(cells, 2, 1, "S")
     module = Module(0, 0, 0, set(), cells, kind="start")
-    for side in "NESW":
-        module.add_door(side)
+    for side, color in zip("NESW", rng.sample(COLORS, 4)):
+        module.add_door(side, color)
     for (c, r), color in zip(START_CELLS, colors):
         cells[r][c].feature = "start"
         cells[r][c].color = color

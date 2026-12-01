@@ -67,11 +67,16 @@ def play(game: Game, pid: str, max_turns: int = 5000) -> int:
                     break
         if progressed:
             continue
-        # explore: nearest hatch for any drone
-        hatches = {(x, y) for x, y, _ in game.hatches()}
-        if game.deck and hatches:
+        # explore: each drone heads for the nearest hatch keyed to its own colour
+        if game.deck:
             for color, drone in game.drones.items():
                 if drone.boarded:
+                    continue
+                hatches = {
+                    (x, y) for x, y, side in game.hatches()
+                    if game.cell_at(x, y)[0].door_colors[side] == color
+                }
+                if not hatches:
                     continue
                 step = first_step(game, color, hatches)
                 if step == "here":
